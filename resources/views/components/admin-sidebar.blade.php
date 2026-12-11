@@ -45,4 +45,9 @@
             </form>
         </li>
     </ul>
+
+    <div style="margin-top: auto; padding: 24px 16px 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 11px; color: #94a3b8; line-height: 1.5;">
+        <span style="display: block; color: #cbd5e1; font-weight: 500;">Ruang kerja verifikasi</span>
+        <span>Data terpusat · INCITRACK</span>
+    </div>
 </aside>

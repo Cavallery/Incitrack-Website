@@ -87,7 +87,7 @@ class PageController extends Controller
             $videoPath = $videoName;
         }
 
-        Laporan::create([
+        $laporan = Laporan::create([
             'user_id' => Auth::id(),
             'jalan_id' => $request->jalan_id,
             'tanggal' => $request->tanggal,
@@ -105,17 +105,67 @@ class PageController extends Controller
             'status' => 'pending'
         ]);
 
-        return back()->with('success', 'Terima kasih sudah melaporkan. Petugas sedang menuju ke sana (menunggu verifikasi admin).');
+        return redirect()->route('lapor.berhasil', ['id' => $laporan->id])
+            ->with('success', 'Laporan berhasil dikirim!');
+    }
+
+    public function laporBerhasil($id = null)
+    {
+        $laporan = null;
+        if ($id) {
+            $laporan = Laporan::with('jalan', 'user')->find($id);
+        }
+        if (!$laporan && Auth::check()) {
+            $laporan = Laporan::with('jalan', 'user')->where('user_id', Auth::id())->latest('id')->first();
+        }
+        if (!$laporan) {
+            $laporan = Laporan::with('jalan', 'user')->latest('id')->first();
+        }
+
+        return view('pages.lapor-sukses', compact('laporan'));
     }
 
     public function lihat(Request $request)
     {
         $search = $request->query('search');
-        $query = Laporan::with('jalan', 'user')->where('status', 'valid')->orderBy('id', 'desc');
+        $jalan_id = $request->query('jalan_id');
+        $status = $request->query('status');
+        $rentang = $request->query('rentang');
+
+        $stats = [
+            'total' => Laporan::count(),
+            'valid' => Laporan::where('status', 'valid')->count(),
+            'pending' => Laporan::where('status', 'pending')->count(),
+            'invalid' => Laporan::where('status', 'invalid')->count(),
+        ];
+
+        $query = Laporan::with('jalan', 'user')->orderBy('id', 'desc');
+
+        if ($status && in_array($status, ['valid', 'pending', 'invalid'])) {
+            $query->where('status', $status);
+        }
+
+        if ($jalan_id) {
+            $query->where('jalan_id', $jalan_id);
+        }
+
+        if ($rentang) {
+            if ($rentang === 'today') {
+                $query->whereDate('tanggal', \Carbon\Carbon::today());
+            } elseif ($rentang === 'week') {
+                $query->whereDate('tanggal', '>=', \Carbon\Carbon::now()->subDays(7));
+            } elseif ($rentang === 'month') {
+                $query->whereDate('tanggal', '>=', \Carbon\Carbon::now()->subDays(30));
+            }
+        }
 
         if ($search) {
             $query->where(function($q) use ($search) {
-                $q->where('lokasi', 'LIKE', "%{$search}%")
+                $cleanId = preg_replace('/[^0-9]/', '', $search);
+                if (!empty($cleanId) && strlen($cleanId) <= 8) {
+                    $q->orWhere('id', (int)$cleanId);
+                }
+                $q->orWhere('lokasi', 'LIKE', "%{$search}%")
                   ->orWhere('km', 'LIKE', "%{$search}%")
                   ->orWhere('jenis', 'LIKE', "%{$search}%")
                   ->orWhereHas('jalan', function($qJalan) use ($search) {
@@ -124,8 +174,10 @@ class PageController extends Controller
             });
         }
 
-        $laporan = $query->get();
-        return view('pages.lihat', compact('laporan', 'search'));
+        $jalanList = Jalan::orderBy('nama_jalan', 'asc')->get();
+        $laporan = $query->paginate(6)->withQueryString();
+
+        return view('pages.lihat', compact('laporan', 'search', 'jalan_id', 'status', 'rentang', 'stats', 'jalanList'));
     }
 
     public function pengaturan()
