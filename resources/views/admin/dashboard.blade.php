@@ -123,11 +123,6 @@
             <tbody>
                 @forelse($users as $u)
                 @php
-                    $pParts = explode(' ', trim($u->nama));
-                    $uInitials = '';
-                    foreach(array_slice($pParts, 0, 2) as $part) {
-                        $uInitials .= strtoupper(substr($part, 0, 1));
-                    }
                     $isSelf = ($u->id === Auth::id());
                     $uStatus = $u->status ?? 'aktif';
                 @endphp
@@ -135,8 +130,8 @@
                     <td>{{ $u->id }}</td>
                     <td>
                         <div style="display: flex; align-items: center; gap: 10px;">
-                            <div style="width: 32px; height: 32px; border-radius: 50%; background-color: #f1f5f9; color: var(--navy); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0;">
-                                {{ $uInitials ?: 'U' }}
+                            <div style="width: 32px; height: 32px; border-radius: 50%; background-color: #f1f5f9; color: var(--navy); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0;">
+                                <i class='bx bx-user'></i>
                             </div>
                             <div>
                                 <strong style="color: var(--navy); font-size: 13px; display: block;">{{ $u->nama }}</strong>

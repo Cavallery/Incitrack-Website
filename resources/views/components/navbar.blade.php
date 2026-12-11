@@ -22,15 +22,8 @@
                 <a href="{{ route('register') }}" class="btn btn-primary">Daftar</a>
             @else
                 <div class="user-dropdown-wrap">
-                    @php
-                        $namaParts = explode(' ', trim(Auth::user()->nama));
-                        $initials = '';
-                        foreach (array_slice($namaParts, 0, 2) as $p) {
-                            $initials .= strtoupper(substr($p, 0, 1));
-                        }
-                    @endphp
                     <button type="button" class="user-profile-btn" onclick="toggleUserDropdown(event)">
-                        <div class="user-avatar-circle">{{ $initials }}</div>
+                        <div class="user-avatar-circle"><i class='bx bxs-user' style="font-size: 16px;"></i></div>
                         <span>{{ Auth::user()->nama }}</span>
                         <i class='bx bx-chevron-down' style="font-size: 18px; color: var(--muted);"></i>
                     </button>

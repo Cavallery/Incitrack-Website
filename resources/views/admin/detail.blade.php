@@ -18,18 +18,13 @@
         @php
             $todayFormatted = \Carbon\Carbon::now('Asia/Jakarta')->translatedFormat('l, d F Y');
             $userNama = Auth::user()->nama;
-            $namaParts = explode(' ', trim($userNama));
-            $initials = '';
-            foreach (array_slice($namaParts, 0, 2) as $p) {
-                $initials .= strtoupper(substr($p, 0, 1));
-            }
         @endphp
         <span>{{ $todayFormatted }}</span>
         <div class="admin-notif-btn" title="Pemberitahuan">
             <i class='bx bx-bell'></i>
         </div>
         <div class="admin-user-pill-avatar" title="{{ $userNama }}">
-            {{ $initials }}
+            <i class='bx bxs-user' style="font-size: 16px;"></i>
         </div>
     </div>
 </div>
@@ -173,16 +168,11 @@
             @php
                 $pelaporNama = $laporan->user ? $laporan->user->nama : 'Pengguna Publik';
                 $pelaporEmail = $laporan->user ? $laporan->user->email : '-';
-                $pParts = explode(' ', trim($pelaporNama));
-                $pInitials = '';
-                foreach(array_slice($pParts, 0, 2) as $part) {
-                    $pInitials .= strtoupper(substr($part, 0, 1));
-                }
             @endphp
 
             <div class="reporter-profile-header">
                 <div class="reporter-avatar-circle">
-                    {{ $pInitials ?: 'P' }}
+                    <i class='bx bxs-user' style="font-size: 20px;"></i>
                 </div>
                 <div>
                     <strong>{{ $pelaporNama }}</strong>

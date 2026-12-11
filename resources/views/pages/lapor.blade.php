@@ -88,16 +88,23 @@
             </div>
 
             <div class="form-group">
-                <label>Titik Koordinat (Satelit GPS) <span class="required">*</span></label>
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px;">
+                    <label style="margin-bottom: 0;">Titik Koordinat (GPS Real-Time) <span class="required">*</span></label>
+                    <button type="button" id="btnRefreshGps" class="btn btn-outline" style="padding: 4px 10px; font-size: 12px;">
+                        <i class='bx bx-current-location'></i>
+                        <span>Lacak Ulang GPS Real-Time</span>
+                    </button>
+                </div>
                 <div class="gps-status-box" id="gpsStatusBox">
                     <i class='bx bx-loader-alt bx-spin' id="gpsIcon"></i>
-                    <span id="gpsText">Mendeteksi lokasi satelit GPS otomatis...</span>
+                    <span id="gpsText">Mendeteksi lokasi satelit GPS secara real-time...</span>
                 </div>
 
                 <input type="hidden" name="lat" id="latInput" value="{{ old('lat') }}">
                 <input type="hidden" name="lng" id="lngInput" value="{{ old('lng') }}">
 
                 <div id="map" class="form-map-preview" style="display: none;"></div>
+                <small class="help-text" id="gpsHelpText" style="display: none;">Koordinat diperbarui otomatis secara real-time. Anda juga dapat menggeser pin atau klik pada peta untuk menyesuaikan titik lokasi.</small>
             </div>
 
             <div class="form-group">
@@ -145,69 +152,156 @@ document.addEventListener('DOMContentLoaded', function() {
     const gpsStatusBox = document.getElementById('gpsStatusBox');
     const gpsIcon = document.getElementById('gpsIcon');
     const gpsText = document.getElementById('gpsText');
+    const gpsHelpText = document.getElementById('gpsHelpText');
+    const btnRefreshGps = document.getElementById('btnRefreshGps');
     const btnSubmit = document.getElementById('btnSubmit');
     const latInput = document.getElementById('latInput');
     const lngInput = document.getElementById('lngInput');
     const mapDiv = document.getElementById('map');
-    
+
     let map = null;
     let marker = null;
+    let accuracyCircle = null;
+    let watchId = null;
+    let isManualPin = false;
 
-    function initMap(lat, lng) {
+    function updateCoordinates(lat, lng, accuracy = null, centerMap = true) {
         latInput.value = lat;
         lngInput.value = lng;
         btnSubmit.disabled = false;
         mapDiv.style.display = 'block';
-        
+        gpsHelpText.style.display = 'block';
+
         if (map) {
-            map.setView([lat, lng], 15);
+            if (centerMap) {
+                map.setView([lat, lng], Math.max(map.getZoom(), 16));
+            }
             if (marker) {
                 marker.setLatLng([lat, lng]);
             }
+            if (accuracyCircle) {
+                if (accuracy && !isManualPin) {
+                    accuracyCircle.setLatLng([lat, lng]).setRadius(accuracy);
+                    accuracyCircle.setStyle({ opacity: 0.5, fillOpacity: 0.15 });
+                } else {
+                    accuracyCircle.setStyle({ opacity: 0, fillOpacity: 0 });
+                }
+            }
         } else {
-            map = L.map('map', { 
-                zoomControl: true, 
-                scrollWheelZoom: true, 
-                dragging: true 
-            }).setView([lat, lng], 15);
-            
+            map = L.map('map', {
+                zoomControl: true,
+                scrollWheelZoom: true,
+                dragging: true
+            }).setView([lat, lng], 16);
+
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 attribution: '&copy; Kontributor OpenStreetMap'
             }).addTo(map);
-            
-            marker = L.marker([lat, lng], { draggable: false }).addTo(map);
+
+            if (accuracy) {
+                accuracyCircle = L.circle([lat, lng], {
+                    radius: accuracy,
+                    color: '#e74c3c',
+                    fillColor: '#e74c3c',
+                    fillOpacity: 0.15,
+                    weight: 1
+                }).addTo(map);
+            }
+
+            marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+
+            marker.on('dragend', function(ev) {
+                const pos = ev.target.getLatLng();
+                setManualLocation(pos.lat, pos.lng);
+            });
+
+            map.on('click', function(ev) {
+                setManualLocation(ev.latlng.lat, ev.latlng.lng);
+            });
         }
     }
 
-    if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-            function(position) {
-                const lat = position.coords.latitude;
-                const lng = position.coords.longitude;
-                
-                gpsStatusBox.className = 'gps-status-box success';
-                gpsIcon.className = 'bx bx-check-circle';
-                gpsText.textContent = 'Lokasi GPS Anda berhasil dideteksi dan dikunci otomatis (' + lat.toFixed(4) + ', ' + lng.toFixed(4) + ').';
-                
-                initMap(lat, lng);
-            },
-            function(err) {
-                gpsStatusBox.className = 'gps-status-box success';
-                gpsIcon.className = 'bx bx-map-pin';
-                gpsText.textContent = 'Menggunakan koordinat default ruas tol Jakarta (-6.2088, 106.8456).';
-                initMap(-6.2088, 106.8456);
-            },
-            { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
-        );
-    } else {
+    function setManualLocation(lat, lng) {
+        isManualPin = true;
+        if (watchId !== null && navigator.geolocation) {
+            navigator.geolocation.clearWatch(watchId);
+            watchId = null;
+        }
         gpsStatusBox.className = 'gps-status-box success';
         gpsIcon.className = 'bx bx-map-pin';
-        gpsText.textContent = 'Menggunakan koordinat default ruas tol Jakarta (-6.2088, 106.8456).';
-        initMap(-6.2088, 106.8456);
+        gpsText.textContent = 'Titik lokasi disesuaikan manual (' + lat.toFixed(6) + ', ' + lng.toFixed(6) + '). Klik "Lacak Ulang GPS Real-Time" untuk kembali mengikuti GPS.';
+        updateCoordinates(lat, lng, null, false);
     }
 
+    function startRealtimeGps() {
+        isManualPin = false;
+        gpsStatusBox.className = 'gps-status-box';
+        gpsIcon.className = 'bx bx-loader-alt bx-spin';
+        gpsText.textContent = 'Melacak koordinat satelit GPS secara real-time...';
+
+        if (!navigator.geolocation) {
+            gpsStatusBox.className = 'gps-status-box error';
+            gpsIcon.className = 'bx bx-error-circle';
+            gpsText.textContent = 'Browser Anda tidak mendukung GPS. Geser pin pada peta untuk menentukan lokasi kejadian.';
+            updateCoordinates(-6.2088, 106.8456, null, true);
+            return;
+        }
+
+        if (watchId !== null) {
+            navigator.geolocation.clearWatch(watchId);
+        }
+
+        watchId = navigator.geolocation.watchPosition(
+            function(position) {
+                if (isManualPin) return;
+
+                const lat = position.coords.latitude;
+                const lng = position.coords.longitude;
+                const acc = Math.round(position.coords.accuracy);
+                const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+                gpsStatusBox.className = 'gps-status-box success';
+                gpsIcon.className = 'bx bx-radar bx-flashing';
+                gpsText.textContent = 'GPS Real-Time Aktif: ' + lat.toFixed(6) + ', ' + lng.toFixed(6) + ' (Akurasi ±' + acc + ' m · Update ' + nowTime + ')';
+
+                updateCoordinates(lat, lng, acc, true);
+            },
+            function(err) {
+                if (isManualPin) return;
+
+                let msg = 'Gagal membaca GPS otomatis. ';
+                if (err.code === 1) {
+                    msg = 'Izin lokasi ditolak browser. Aktifkan izin lokasi atau geser pin di peta secara manual.';
+                } else if (err.code === 2) {
+                    msg = 'Sinyal GPS tidak tersedia. Geser pin di peta untuk menentukan titik lokasi.';
+                } else if (err.code === 3) {
+                    msg = 'Waktu deteksi GPS habis. Klik "Lacak Ulang GPS Real-Time" atau geser pin di peta.';
+                }
+
+                gpsStatusBox.className = 'gps-status-box error';
+                gpsIcon.className = 'bx bx-map-pin';
+                gpsText.textContent = msg + ' (Default: -6.2088, 106.8456)';
+
+                if (!latInput.value || !lngInput.value) {
+                    updateCoordinates(-6.2088, 106.8456, null, true);
+                }
+            },
+            {
+                enableHighAccuracy: true,
+                timeout: 15000,
+                maximumAge: 0
+            }
+        );
+    }
+
+    btnRefreshGps.addEventListener('click', function() {
+        startRealtimeGps();
+    });
+
+    startRealtimeGps();
+
     document.getElementById('formLapor').addEventListener('submit', function(e) {
-        if (!latInput.value) {
+        if (!latInput.value || !lngInput.value) {
             e.preventDefault();
             alert('Menunggu titik koordinat GPS. Pastikan izin lokasi aktif.');
             return;

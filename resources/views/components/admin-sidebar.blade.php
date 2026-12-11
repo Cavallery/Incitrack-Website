@@ -6,16 +6,8 @@
         <h2>INCITRACK</h2>
     </div>
 
-    @php
-        $namaParts = explode(' ', trim(Auth::user()->nama));
-        $initials = '';
-        foreach (array_slice($namaParts, 0, 2) as $p) {
-            $initials .= strtoupper(substr($p, 0, 1));
-        }
-    @endphp
-
     <div class="admin-sidebar-user">
-        <div class="admin-avatar-initials">{{ $initials }}</div>
+        <div class="admin-avatar-initials"><i class='bx bxs-user' style="font-size: 20px;"></i></div>
         <div class="admin-sidebar-user-info">
             <strong>{{ Auth::user()->nama }}</strong>
             <span>Administrator</span>
