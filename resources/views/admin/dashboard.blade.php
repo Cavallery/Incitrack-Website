@@ -214,14 +214,38 @@
 </div>
 
 <!-- ==========================================
-     TAB 2: JALAN TOL
+     TAB 2: JALAN TOL (DIPISAHKAN PER PROVINSI)
      ========================================== -->
 <div class="tab-pane-content" id="tab-jalan" style="{{ $activeTab === 'jalan' ? 'display: block;' : 'display: none;' }}">
+    @php
+        $jalanByProvinsi = $jalan->groupBy(function ($item) {
+            return $item->kota ?: 'Lainnya';
+        });
+        $totalPanjangSemua = $jalan->sum('panjang');
+    @endphp
+
+    <!-- Header & Summary -->
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3); flex-wrap: wrap; gap: 12px;">
+        <div>
+            <h2 style="font-size: 18px; font-weight: 700; color: var(--navy); margin-bottom: 2px;">
+                Data Ruas Jalan Tol per Provinsi
+            </h2>
+            <p style="font-size: 13px; color: var(--muted); margin: 0;">
+                Total {{ $jalan->count() }} ruas jalan tol di {{ $jalanByProvinsi->count() }} provinsi/wilayah ({{ number_format($totalPanjangSemua, 2, ',', '.') }} km)
+            </p>
+        </div>
+    </div>
+
     <!-- Inline Add Form -->
-    <form method="POST" action="/admin/jalan" class="inline-add-form">
+    <form method="POST" action="/admin/jalan" class="inline-add-form" style="margin-bottom: var(--space-3);">
         @csrf
         <input type="text" name="nama_jalan" placeholder="Nama Ruas Jalan Tol" required>
-        <input type="text" name="kota" placeholder="Wilayah / Kota Lintasan">
+        <input type="text" name="kota" list="provinsiDatalist" placeholder="Provinsi / Wilayah (misal: Jawa Barat)" required>
+        <datalist id="provinsiDatalist">
+            @foreach($jalanByProvinsi->keys() as $provName)
+                <option value="{{ $provName }}">
+            @endforeach
+        </datalist>
         <input type="number" step="0.01" name="panjang" placeholder="Panjang (km)" required style="max-width: 160px;">
         <button type="submit" class="btn btn-success" style="padding: 10px 18px; white-space: nowrap;">
             <i class='bx bx-plus'></i>
@@ -229,50 +253,98 @@
         </button>
     </form>
 
-    <div class="table-wrapper">
-        <table class="table">
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Nama Jalan Tol</th>
-                    <th>Kota / Wilayah</th>
-                    <th>Panjang (KM)</th>
-                    <th>Aksi</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse($jalan as $j)
-                <tr>
-                    <td>{{ $j->id }}</td>
-                    <td><strong>{{ $j->nama_jalan }}</strong></td>
-                    <td>{{ $j->kota ?: '-' }}</td>
-                    <td>{{ $j->panjang }} km</td>
-                    <td>
-                        <div style="display: flex; gap: 6px; align-items: center;">
-                            <button type="button" class="btn btn-outline" style="padding: 4px 8px; font-size: 12px;" onclick="openEditJalanModal({{ $j->id }}, '{{ addslashes($j->nama_jalan) }}', '{{ addslashes($j->kota) }}', '{{ $j->panjang }}')">
-                                <i class='bx bx-edit-alt'></i>
-                                <span>Edit</span>
-                            </button>
+    <!-- Filter Provinsi & Cari Ruas (Live JS) -->
+    <div class="card" style="padding: 14px 18px; margin-bottom: var(--space-3); background: var(--white); border: 1px solid var(--border);">
+        <div style="display: grid; grid-template-columns: 2fr 1.2fr auto; gap: 12px; align-items: flex-end;">
+            <div>
+                <label style="font-size: 12px; font-weight: 600; color: var(--navy); display: block; margin-bottom: 6px;">Cari Ruas Jalan Tol</label>
+                <input type="text" id="searchJalanInput" oninput="filterJalanProvinsi()" placeholder="Cari nama ruas jalan tol atau ID..." style="width: 100%; padding: 8px 12px; font-size: 13px; border: 1px solid var(--border); border-radius: var(--radius-sm); outline: none;">
+            </div>
+            <div>
+                <label style="font-size: 12px; font-weight: 600; color: var(--navy); display: block; margin-bottom: 6px;">Pilih Provinsi</label>
+                <select id="filterProvinsiSelect" onchange="filterJalanProvinsi()" style="width: 100%; padding: 8px 12px; font-size: 13px; border: 1px solid var(--border); border-radius: var(--radius-sm); outline: none;">
+                    <option value="">Semua Provinsi ({{ $jalanByProvinsi->count() }})</option>
+                    @foreach($jalanByProvinsi as $prov => $items)
+                        <option value="{{ strtolower($prov) }}">{{ $prov }} ({{ $items->count() }} ruas)</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
+                <button type="button" onclick="resetFilterJalan()" class="btn btn-outline" style="padding: 8px 14px; font-size: 13px; height: 37px;">
+                    <i class='bx bx-reset'></i>
+                    <span>Reset</span>
+                </button>
+            </div>
+        </div>
+    </div>
 
-                            <form method="POST" action="/admin/jalan" onsubmit="return confirm('Hapus data ruas jalan tol ini?');" style="display:inline;">
-                                @csrf
-                                @method('DELETE')
-                                <input type="hidden" name="id" value="{{ $j->id }}">
-                                <button type="submit" class="btn btn-danger" style="padding: 4px 8px; font-size: 12px;">
-                                    <i class='bx bx-trash'></i>
-                                    <span>Hapus</span>
-                                </button>
-                            </form>
+    <!-- Province Grouped Cards -->
+    <div id="jalanProvinceGroups" style="display: flex; flex-direction: column; gap: 20px;">
+        @forelse($jalanByProvinsi as $provinsi => $ruasList)
+            @php
+                $totalKmProv = $ruasList->sum('panjang');
+            @endphp
+            <div class="card jalan-provinsi-card" data-provinsi="{{ strtolower($provinsi) }}" style="padding: 0; overflow: hidden; border: 1px solid var(--border);">
+                <div style="padding: 14px 20px; background: #f8fafc; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <div style="width: 32px; height: 32px; border-radius: 8px; background: #fdf2f2; color: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 18px;">
+                            <i class='bx bx-map-alt'></i>
                         </div>
-                    </td>
-                </tr>
-                @empty
-                <tr>
-                    <td colspan="5" style="text-align: center; color: var(--muted); padding: 24px;">Belum ada data jalan tol.</td>
-                </tr>
-                @endforelse
-            </tbody>
-        </table>
+                        <div>
+                            <h3 style="font-size: 15px; font-weight: 700; color: var(--navy); margin: 0;">{{ $provinsi }}</h3>
+                            <span style="font-size: 12px; color: var(--muted);">{{ $ruasList->count() }} ruas jalan tol · Total {{ number_format($totalKmProv, 2, ',', '.') }} km</span>
+                        </div>
+                    </div>
+                    <span class="badge badge-admin" style="font-size: 11px;">{{ $ruasList->count() }} Ruas</span>
+                </div>
+
+                <div class="table-wrapper" style="border: none; border-radius: 0;">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th style="width: 65px;">ID</th>
+                                <th>Nama Jalan Tol</th>
+                                <th style="width: 180px;">Provinsi</th>
+                                <th style="width: 130px;">Panjang (KM)</th>
+                                <th style="width: 160px; text-align: right;">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($ruasList as $j)
+                            <tr class="jalan-row-item" data-search="{{ strtolower($j->id . ' ' . $j->nama_jalan . ' ' . ($j->kota ?? '')) }}">
+                                <td><strong style="color: var(--navy);">#{{ $j->id }}</strong></td>
+                                <td><strong>{{ $j->nama_jalan }}</strong></td>
+                                <td><span style="color: var(--muted); font-size: 13px;">{{ $j->kota ?: '-' }}</span></td>
+                                <td><strong>{{ number_format((float)$j->panjang, 2, ',', '.') }} km</strong></td>
+                                <td style="text-align: right;">
+                                    <div style="display: inline-flex; gap: 6px; align-items: center;">
+                                        <button type="button" class="btn btn-outline" style="padding: 4px 8px; font-size: 12px;" onclick="openEditJalanModal({{ $j->id }}, '{{ addslashes($j->nama_jalan) }}', '{{ addslashes($j->kota) }}', '{{ $j->panjang }}')">
+                                            <i class='bx bx-edit-alt'></i>
+                                            <span>Edit</span>
+                                        </button>
+
+                                        <form method="POST" action="/admin/jalan" onsubmit="return confirm('Hapus data ruas jalan tol ini?');" style="display:inline;">
+                                            @csrf
+                                            @method('DELETE')
+                                            <input type="hidden" name="id" value="{{ $j->id }}">
+                                            <button type="submit" class="btn btn-danger" style="padding: 4px 8px; font-size: 12px;">
+                                                <i class='bx bx-trash'></i>
+                                                <span>Hapus</span>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @empty
+            <div class="card" style="padding: 32px; text-align: center; color: var(--muted);">
+                Belum ada data jalan tol.
+            </div>
+        @endforelse
     </div>
 </div>
 
@@ -750,6 +822,39 @@ function openEditJalanModal(id, nama, kota, panjang) {
 function closeEditJalanModal() {
     const modal = document.getElementById('editJalanModal');
     if (modal) modal.classList.remove('active');
+}
+
+// Filter Jalan Tol per Provinsi
+function filterJalanProvinsi() {
+    const query = (document.getElementById('searchJalanInput')?.value || '').toLowerCase().trim();
+    const prov = (document.getElementById('filterProvinsiSelect')?.value || '').toLowerCase().trim();
+
+    document.querySelectorAll('.jalan-provinsi-card').forEach(card => {
+        const cardProv = card.getAttribute('data-provinsi') || '';
+        const provMatches = !prov || cardProv === prov;
+
+        let visibleRows = 0;
+        card.querySelectorAll('.jalan-row-item').forEach(row => {
+            const text = row.getAttribute('data-search') || '';
+            const rowMatches = !query || text.includes(query);
+            if (provMatches && rowMatches) {
+                row.style.display = '';
+                visibleRows++;
+            } else {
+                row.style.display = 'none';
+            }
+        });
+
+        card.style.display = (provMatches && visibleRows > 0) ? 'block' : 'none';
+    });
+}
+
+function resetFilterJalan() {
+    const s = document.getElementById('searchJalanInput');
+    const p = document.getElementById('filterProvinsiSelect');
+    if (s) s.value = '';
+    if (p) p.value = '';
+    filterJalanProvinsi();
 }
 
 // Close on backdrop click

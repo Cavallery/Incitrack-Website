@@ -82,7 +82,7 @@ class AdminController extends Controller
         }
 
         $users = $userQuery->orderBy('id', 'desc')->get();
-        $jalan = Jalan::orderBy('nama_jalan')->get();
+        $jalan = Jalan::orderBy('id', 'asc')->get();
         $laporan = Laporan::with('jalan', 'user')->orderBy('id', 'desc')->get();
         $contacts = \App\Models\Contact::orderBy('id', 'desc')->get();
 
@@ -191,7 +191,7 @@ class AdminController extends Controller
             'kota' => 'nullable|string|max:255',
             'panjang' => 'required|numeric'
         ]));
-        return back()->with('success', 'Jalan berhasil ditambah');
+        return redirect()->to(route('admin.dashboard') . '?tab=jalan')->with('success', 'Jalan berhasil ditambah');
     }
 
     public function updateJalan(Request $request)
@@ -202,7 +202,7 @@ class AdminController extends Controller
             'kota' => 'nullable|string|max:255',
             'panjang' => 'required|numeric'
         ]));
-        return back()->with('success', 'Data jalan tol berhasil diperbarui');
+        return redirect()->to(route('admin.dashboard') . '?tab=jalan')->with('success', 'Data jalan tol berhasil diperbarui');
     }
 
     public function toggleUserStatus(Request $request)
@@ -222,7 +222,7 @@ class AdminController extends Controller
     public function deleteJalan(Request $request)
     {
         Jalan::destroy($request->id);
-        return back()->with('success', 'Jalan berhasil dihapus');
+        return redirect()->to(route('admin.dashboard') . '?tab=jalan')->with('success', 'Jalan berhasil dihapus');
     }
 
     public function deleteLaporan(Request $request)
